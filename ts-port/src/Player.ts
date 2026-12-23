@@ -874,7 +874,9 @@ export class Player {
     private _updateMovement(deltaTime: number, ball: Ball, game: Game) {
         if (!this.isAi) {
             let manualMove = false;
-            if (inputManager.isPointerLocked) {
+            // C++ inhibits manual mouse-to-position movement during the forward swing (Auto-Assist phase).
+            // This prevents the player from jumping around while the assist is trying to steer them.
+            if (inputManager.isPointerLocked && !this.autoAssistActive) {
                 const movement = inputManager.getMouseMovement();
                 if (movement.x !== 0 || movement.y !== 0) {
                     this.mesh.position.x += movement.x * PLAYER_MOVE_SENSITIVITY_X * this.attributes.runSpeed;
@@ -890,48 +892,65 @@ export class Player {
 
             if (this.autoAssistActive) {
                 const swingParams = stype.get(this.swingType);
-                if (swingParams) {
-                    const framesToImpact = swingParams.hitStart - this.swing;
-                    const timeToImpact = framesToImpact * TICK;
+                const framesToImpact = swingParams ? swingParams.hitStart - this.swing : 0;
 
-                    if (timeToImpact > 0) {
-                        // Calculate required velocity to reach target
-                        const diff = new THREE.Vector3().subVectors(this.autoAssistTarget, this.mesh.position);
-                        diff.y = 0;
-                        const requiredVelocity = diff.divideScalar(timeToImpact);
+                // C++ AutoMove guard: simulate ball forward first, then check if tmpBall is in the hittable state
+                if (swingParams && framesToImpact > 0) {
+                    // Simulate ball position 'framesToImpact' frames into the future (C++ uses tmpBall->Move())
+                    const tmpBall = ball.clone();
+                    for (let i = 0; i < framesToImpact; i++) {
+                        const oldPos = tmpBall.mesh.position.clone();
+                        tmpBall._updatePhysics(TICK);
+                        tmpBall.checkCollision(oldPos);
+                    }
+                    if (this.canHitBall(tmpBall)) {
+                        const futureBallPos = tmpBall.mesh.position;
 
-                        // Calculate acceleration needed
-                        // v = v0 + a * t -> a = (v - v0) / t
-                        // We apply this acceleration over deltaTime
-                        const currentVelocity = new THREE.Vector3(this.velocity.x, 0, this.velocity.z);
-                        const requiredAccel = new THREE.Vector3().subVectors(requiredVelocity, currentVelocity).divideScalar(deltaTime);
+                        // Determine forehand/backhand to get the hit point offset (C++: hitpointX)
+                        const animName = this.currentAction ? this.currentAction.getClip().name : '';
+                        const isForehand = animName.startsWith('F');
+                        const hitX = swingParams.hitX;
+                        // C++: hitpointX = m_swingSide ? m_x[0]+0.3*m_side : m_x[0]-0.3*m_side
+                        // isForehand == m_swingSide (true), so:
+                        // FH: hitpointX = playerX + hitX * side  →  futureBall - hitpointX = futureBall - playerX - hitX*side
+                        // BH: hitpointX = playerX - hitX * side
+                        const hitpointOffsetX = isForehand ? hitX * this.side : -hitX * this.side;
 
-                        // Clamp acceleration
-                        const maxAccel = this.getAccelLimit();
-                        if (requiredAccel.lengthSq() > maxAccel * maxAccel) {
-                            requiredAccel.normalize().multiplyScalar(maxAccel);
+                        // C++: xdiff = tmpBall.X[0] - (hitpointX + m_v[0] * frames * TICK)
+                        //            = futureBall.x - (playerX + hitpointOffset + vx * frames * TICK)
+                        const frames = framesToImpact;
+                        const xdiff = futureBallPos.x - (this.mesh.position.x + hitpointOffsetX + this.velocity.x * frames * TICK);
+                        // C++: ydiff = tmpBall.X[1] - (m_x[1] + m_v[1] * frames * TICK)
+                        const zdiff = futureBallPos.z - (this.mesh.position.z + this.velocity.z * frames * TICK);
+
+                        // C++: vxdiff = xdiff / TICK / frames
+                        const CLAMP_V = 2.0;
+                        const difficultyDivisor = (this.isAi ? (this.level + 1) : 1);
+
+                        let vxdiff = xdiff / TICK / frames;
+                        if (vxdiff > CLAMP_V) vxdiff = CLAMP_V;
+                        else if (vxdiff < -CLAMP_V) vxdiff = -CLAMP_V;
+                        this.velocity.x += vxdiff / difficultyDivisor;
+
+                        // C++: Z (ydiff) only corrected if |ydiff| > 0.3
+                        if (Math.abs(zdiff) > 0.3) {
+                            let vzdiff = zdiff / TICK / frames;
+                            if (vzdiff > CLAMP_V) vzdiff = CLAMP_V;
+                            else if (vzdiff < -CLAMP_V) vzdiff = -CLAMP_V;
+                            this.velocity.z += vzdiff / difficultyDivisor;
                         }
-
-                        // Apply acceleration
-                        this.velocity.add(requiredAccel.multiplyScalar(deltaTime));
-
-                        console.log(`[AutoAssist] Tick: Swing=${this.swing}, dt=${deltaTime.toFixed(4)}, BallPos=(${ball.mesh.position.x.toFixed(3)}, ${ball.mesh.position.y.toFixed(3)}, ${ball.mesh.position.z.toFixed(3)}), BallVel=(${ball.velocity.x.toFixed(3)}, ${ball.velocity.y.toFixed(3)}, ${ball.velocity.z.toFixed(3)}), PlayerPos=(${this.mesh.position.x.toFixed(3)}, ${this.mesh.position.y.toFixed(3)}, ${this.mesh.position.z.toFixed(3)}), PlayerVel=(${this.velocity.x.toFixed(3)}, ${this.velocity.y.toFixed(3)}, ${this.velocity.z.toFixed(3)}), Accel=(${requiredAccel.x.toFixed(3)}, ${requiredAccel.y.toFixed(3)}, ${requiredAccel.z.toFixed(3)})`);
                     }
                 }
 
                 if (swingParams && this.swing >= swingParams.hitStart) {
-                    const xDiff = this.mesh.position.x - this.autoAssistTarget.x;
-                    const zDiff = this.mesh.position.z - this.autoAssistTarget.z;
-                    console.log(`[AutoAssist] End (Hit): Final=(${this.mesh.position.x.toFixed(3)}, ${this.mesh.position.z.toFixed(3)}), Dist=${this.mesh.position.distanceTo(this.autoAssistTarget).toFixed(3)}, xDiff=${xDiff.toFixed(3)}, zDiff=${zDiff.toFixed(3)}`);
                     this.autoAssistActive = false;
                 }
                 if (ball.status === BallStatus.DEAD || ball.justHitBySide === this.side) {
-                    if (this.autoAssistActive) {
-                        console.log(`[AutoAssist] End (Abort): Status=${ball.status}, JustHit=${ball.justHitBySide}`);
-                    }
                     this.autoAssistActive = false;
                 }
             }
+
+
         } else {
             if (this.aiController) { this.aiController.update(deltaTime, game); }
         }
@@ -945,11 +964,11 @@ export class Player {
         // During serve, the server must stay behind the end line.
         // We check ball status and swing type to determine if the player is serving.
         const isServer = game.getService() === this.side;
-        const isServePhase = ball.status === BallStatus.WAITING_FOR_SERVE || 
-                           ball.status === BallStatus.TOSS_P1 || 
-                           ball.status === BallStatus.TOSS_P2;
+        const isServePhase = ball.status === BallStatus.WAITING_FOR_SERVE ||
+            ball.status === BallStatus.TOSS_P1 ||
+            ball.status === BallStatus.TOSS_P2;
         const isServing = isServer && (isServePhase || this.swingType >= SERVE_MIN);
-        
+
         const currentMinZ = isServing ? halfTableZ : minZFromNet;
 
         if (this.side === 1) {
@@ -1048,16 +1067,20 @@ export class Player {
     }
 
     private getAccelLimit(): number {
-        // Map AILevel to ACCEL_LIMIT
-        // EASY -> Unstable -> Low Limit -> Index 3 (0.5)
-        // NORMAL -> Normal -> Index 1 (0.7)
-        // HARD -> Stable -> High Limit -> Index 0 (0.8)
-        switch (this.level) {
-            case AILevel.EASY: return ACCEL_LIMIT[3]; // 0.5
-            case AILevel.NORMAL: return ACCEL_LIMIT[1]; // 0.7
-            case AILevel.HARD: return Infinity; // No penalty for Hard AI
-            default: return ACCEL_LIMIT[1];
-        }
+        // Convert per-frame ACCEL_LIMIT to per-second acceleration (m/s^2)
+        // ACCEL_LIMIT is defined per frame (TICK seconds). To get a limit for velocity change per second,
+        // we divide by TICK. This matches the original C++ behavior where the limit is applied per frame.
+        const frameLimit = (level: AILevel) => {
+            switch (level) {
+                case AILevel.EASY: return ACCEL_LIMIT[3]; // 0.5 per frame
+                case AILevel.NORMAL: return ACCEL_LIMIT[1]; // 0.7 per frame
+                case AILevel.HARD: return Infinity; // No limit for Hard
+                default: return ACCEL_LIMIT[1];
+            }
+        };
+        // Convert frame limit to per-second acceleration
+        const limitPerFrame = frameLimit(this.level);
+        return limitPerFrame / TICK;
     }
 
     public update(deltaTime: number, ball: Ball, game: Game) {

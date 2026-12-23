@@ -90,8 +90,8 @@ describe('Player', () => {
         expect(player.swing).toBe(0);
         expect(player.isInBackswing).toBe(false);
         expect(player.targetPosition.x).toBe(0);
-        // Initial target z-position is set based on side and table length
-        expect(player.targetPosition.y).toBeCloseTo(-TABLE_LENGTH / 4);
+        // Initial target z-position is initialized to 0 (updated by targeting/AI)
+        expect(player.targetPosition.y).toBe(0);
     });
 
     it('should set state to IDLE and play the default animation', () => {

@@ -32,6 +32,7 @@ describe('InputController', () => {
             changeServeType: vi.fn(),
             startServe: vi.fn(),
             startForwardswing: vi.fn(),
+            canInitiateSwing: vi.fn().mockReturnValue(false),
             targetPosition: { set: vi.fn() },
         } as unknown as Player;
 
