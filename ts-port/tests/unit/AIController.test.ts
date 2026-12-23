@@ -27,6 +27,7 @@ describe('AIController', () => {
         mockPlayer.velocity = new THREE.Vector3(0, 0, 0);
         mockPlayer.side = -1;
         mockPlayer.swing = 0;
+        mockPlayer.attributes = { acceleration: 1.0, runSpeed: 1.0 } as any;
         mockPlayer.canInitiateSwing = vi.fn();
         mockPlayer.startServe = vi.fn();
         mockPlayer.startSwing = vi.fn();
@@ -42,7 +43,7 @@ describe('AIController', () => {
         mockGame = new Game() as vi.Mocked<Game>;
         mockGame.getService = vi.fn();
 
-        aiController = new AIController(mockGame, mockPlayer, mockBall, mockOpponent);
+        aiController = new AIController(mockPlayer, mockBall);
 
         vi.clearAllMocks();
     });
@@ -75,7 +76,7 @@ describe('AIController', () => {
         aiInstance.prevBallStatus = BallStatus.IN_PLAY_TO_AI;
 
         // Mock the prediction to return a specific point
-        aiInstance.getBallTop = vi.fn().mockReturnValue({
+        aiInstance.getOptimalHitPoint = vi.fn().mockReturnValue({
             maxHeight: 1.0,
             position: new THREE.Vector2(0.5, -3.0),
         });

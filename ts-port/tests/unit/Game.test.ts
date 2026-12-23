@@ -49,6 +49,8 @@ describe('Game', () => {
             this.update = vi.fn();
             this.setState = vi.fn();
             this.canInitiateSwing = vi.fn().mockReturnValue(false);
+            this.getPredictedSwing = vi.fn().mockReturnValue({ swingType: 0, spinCategory: 1 });
+            this.predictOptimalPlayerPosition = vi.fn().mockReturnValue({ trajectory: [], hitIndex: -1 });
             return this;
         });
 
@@ -98,8 +100,8 @@ describe('Game', () => {
         expect(DemoMode).toHaveBeenCalled();
         expect(mockScene.add).toHaveBeenCalledTimes(4);
         expect(Player).toHaveBeenCalledTimes(2);
-        expect(Player).toHaveBeenCalledWith(mockAssets, true, 1);
-        expect(Player).toHaveBeenCalledWith(mockAssets, true, -1);
+        expect(Player).toHaveBeenCalledWith(mockAssets, true, 1, 1, 2);
+        expect(Player).toHaveBeenCalledWith(mockAssets, true, -1, 1, 3);
         expect(game.isDemo()).toBe(true);
         expect(game.getIsPaused()).toBe(false);
     });
@@ -144,7 +146,7 @@ describe('Game', () => {
 
         expect(game.player1.update).toHaveBeenCalledWith(deltaTime, game.ball, game);
         expect(game.player2.update).toHaveBeenCalledWith(deltaTime, game.ball, game);
-        expect(game.ball.update).toHaveBeenCalledWith(deltaTime, game);
+        expect(game.ball.update).toHaveBeenCalledWith(game, deltaTime);
         expect(demoModeInstance.update).toHaveBeenCalledWith(deltaTime, game);
     });
 

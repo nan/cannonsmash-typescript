@@ -72,7 +72,10 @@ describe('TrajectoryVisualizer', () => {
         visualizer = new TrajectoryVisualizer(mockScene);
 
         mockTrajectory = Array.from({ length: 15 }, (_, i) => new THREE.Vector3(i, i, i));
-        mockPlayer = { predictOptimalPlayerPosition: vi.fn() } as unknown as Player;
+        mockPlayer = {
+            predictOptimalPlayerPosition: vi.fn(),
+            getPredictedSwing: vi.fn().mockReturnValue({ swingType: 0, spinCategory: 1 }),
+        } as unknown as Player;
         mockBall = {} as Ball;
     });
 
