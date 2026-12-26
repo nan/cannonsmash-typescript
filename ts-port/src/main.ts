@@ -11,7 +11,29 @@ async function main() {
   if (!(canvas instanceof HTMLCanvasElement)) {
     return;
   }
-  const renderer = new THREE.WebGLRenderer({ antialias: true, canvas });
+  const glContext = canvas.getContext('webgl2', {
+    antialias: true,
+    powerPreference: 'high-performance',
+    desynchronized: true,
+  }) || undefined;
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    canvas,
+    context: glContext,
+    powerPreference: 'high-performance',
+  });
+
+  const targetCanvas = canvas;
+  function requestLowLatencyPointerLock() {
+    try {
+      const result = (targetCanvas.requestPointerLock as any)({ unadjustedMovement: true });
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => targetCanvas.requestPointerLock());
+      }
+    } catch {
+      targetCanvas.requestPointerLock();
+    }
+  }
   const clock = new THREE.Clock();
 
   const aspect = window.innerWidth / window.innerHeight;
@@ -63,11 +85,11 @@ async function main() {
 
     game.start(level, p1Type as any, p2Type as any);
     uiManager.showGameScreen();
-    canvas.requestPointerLock();
+    requestLowLatencyPointerLock();
   });
 
   pauseScreen.addEventListener('click', () => {
-    canvas.requestPointerLock();
+    requestLowLatencyPointerLock();
   });
 
   document.addEventListener('pointerlockchange', () => {
@@ -152,19 +174,16 @@ async function main() {
     
     // Store true physics positions using temp vectors to avoid GC
     const ballTruePos = game.ball.mesh.position.clone();
-    const p1TruePos = game.player1.mesh.position.clone();
     const p2TruePos = game.player2.mesh.position.clone();
 
-    // Interpolate mesh positions for this frame
+    // Interpolate ball and AI player; render human player1 at true position to minimize input lag
     game.ball.mesh.position.lerpVectors(game.ball.prevPosition, ballTruePos, alpha);
-    game.player1.mesh.position.lerpVectors(game.player1.prevPosition, p1TruePos, alpha);
     game.player2.mesh.position.lerpVectors(game.player2.prevPosition, p2TruePos, alpha);
 
     renderer.render(scene, camera);
 
     // Restore true physics positions for the next update
     game.ball.mesh.position.copy(ballTruePos);
-    game.player1.mesh.position.copy(p1TruePos);
     game.player2.mesh.position.copy(p2TruePos);
 
     requestAnimationFrame(render);

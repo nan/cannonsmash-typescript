@@ -33,7 +33,7 @@ import { TABLE_HEIGHT, TABLE_WIDTH, TABLE_LENGTH, NET_HEIGHT, TICK } from './con
 import type { Game } from './Game';
 
 // --- Physics Constants ---
-const PHY = 0.5; // Air resistance coefficient (increased from 0.15 for more realism)
+const PHY = 0.15; // Air resistance coefficient (matches C++ ttinc.h)
 const GRAVITY_BASE = 9.8;
 const MAGNUS_FORCE_FACTOR = 5;
 const GRAVITY = (spin: number) => GRAVITY_BASE + spin * MAGNUS_FORCE_FACTOR;

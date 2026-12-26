@@ -39,8 +39,6 @@ export const ACCEL_LIMIT = [0.8, 0.7, 0.6, 0.5]; // Corresponds to gameLevel {EA
 export const ACCEL_PENALTY = -1;
 
 // Player movement sensitivity when using Pointer Lock
-const PLAYER_MOVE_SENSITIVITY_X = 0.003;
-const PLAYER_MOVE_SENSITIVITY_Z = 0.003;
 
 // --- Player Constants ---
 const PLAYER_MODEL_Y_OFFSET = -0.8;
@@ -618,11 +616,12 @@ export class Player {
 
         this.isInBackswing = false;
 
-        // Adjust timeScale to match physics hit timing (hitStart)
+        // Adjust timeScale to match physics hit timing (hitStart - backswing)
         const swingParams = stype.get(this.swingType);
         if (swingParams && this.currentAction) {
+            this.swing = swingParams.backswing;
             const duration = this.currentAction.getClip().duration;
-            const realTimeToHit = (swingParams.hitStart - 1) * TICK;
+            const realTimeToHit = (swingParams.hitStart - swingParams.backswing) * TICK;
             if (realTimeToHit > 0) {
                 // Assume visual contact occurs at 65% of the animation clip duration.
                 // We are resuming from the backswing peak at 40%.
@@ -879,9 +878,12 @@ export class Player {
             if (inputManager.isPointerLocked && !this.autoAssistActive) {
                 const movement = inputManager.getMouseMovement();
                 if (movement.x !== 0 || movement.y !== 0) {
-                    this.mesh.position.x += movement.x * PLAYER_MOVE_SENSITIVITY_X * this.attributes.runSpeed;
-                    this.mesh.position.z += movement.y * PLAYER_MOVE_SENSITIVITY_Z * this.attributes.runSpeed;
-                    this.velocity.set(0, 0, 0);
+                    // C++ HumanController::KeyCheck uses winWidth/40 and winHeight/40.
+                    // Use C++ default 640x480 reference scale so sensitivity doesn't drop on high-res monitors.
+                    const scaleX = 640 / 40; // 16
+                    const scaleZ = 480 / 40; // 12
+                    this.velocity.x = (movement.x / scaleX) * this.side;
+                    this.velocity.z = (movement.y / scaleZ) * this.side;
                     manualMove = true;
                 }
             }
