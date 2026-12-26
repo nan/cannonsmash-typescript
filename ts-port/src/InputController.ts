@@ -88,7 +88,7 @@ export class InputController {
                     player1.startBackswing(ball, predictedSwing.spinCategory);
                     // Try forward swing immediately
                     if (player1.isInBackswing) {
-                        player1.startForwardswing(strength);
+                        player1.startForwardswing(strength, ball);
                         // console.log("[InputController] Force-started swing for user input");
                     }
                 }
